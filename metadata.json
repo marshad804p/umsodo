@@ -1,0 +1,6 @@
+{
+  "name": "StockVault",
+  "description": "Online stock and inventory management app with multi-store tracking, sales & purchase logs, low-stock alerts, profit analytics, and customer/supplier ledgers.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

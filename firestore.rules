@@ -1,0 +1,256 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function hasValidTimestamps(data, isCreate) {
+      let validCreated = isCreate
+        ? (data.createdAt is timestamp && data.createdAt <= request.time)
+        : (data.createdAt == existing().createdAt);
+      return validCreated && data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidUserProfile(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.businessName is string && data.businessName.size() >= 1 && data.businessName.size() <= 80 &&
+             data.currencySymbol is string && data.currencySymbol.size() >= 1 && data.currencySymbol.size() <= 8;
+    }
+
+    function isValidStore(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             (!('location' in data) || (data.location is string && data.location.size() <= 160)) &&
+             data.primaryStore is bool;
+    }
+
+    function isValidProduct(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+             (!('sku' in data) || (data.sku is string && data.sku.size() <= 60)) &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 50 &&
+             isValidId(data.storeId) &&
+             data.storeName is string && data.storeName.size() >= 1 && data.storeName.size() <= 80 &&
+             data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 20 &&
+             data.quantity is number && data.quantity >= 0 &&
+             data.minStockAlert is number && data.minStockAlert >= 0 &&
+             data.costPrice is number && data.costPrice >= 0 &&
+             data.sellPrice is number && data.sellPrice >= 0 &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 300));
+    }
+
+    function isValidStockTransaction(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.type in ['SALE', 'PURCHASE', 'ADJUSTMENT_IN', 'ADJUSTMENT_OUT', 'TRANSFER'] &&
+             isValidId(data.productId) &&
+             data.productName is string && data.productName.size() >= 1 && data.productName.size() <= 100 &&
+             isValidId(data.storeId) &&
+             data.storeName is string && data.storeName.size() >= 1 && data.storeName.size() <= 80 &&
+             (!('targetStoreId' in data) || isValidId(data.targetStoreId)) &&
+             (!('targetStoreName' in data) || (data.targetStoreName is string && data.targetStoreName.size() >= 1 && data.targetStoreName.size() <= 80)) &&
+             (!('partyId' in data) || isValidId(data.partyId)) &&
+             (!('partyName' in data) || (data.partyName is string && data.partyName.size() >= 1 && data.partyName.size() <= 100)) &&
+             data.quantity is number && data.quantity > 0 &&
+             data.unitPrice is number && data.unitPrice >= 0 &&
+             data.discount is number && data.discount >= 0 &&
+             data.totalAmount is number && data.totalAmount >= 0 &&
+             data.paidAmount is number && data.paidAmount >= 0 &&
+             data.costPriceAtSale is number && data.costPriceAtSale >= 0 &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 300));
+    }
+
+    function isValidParty(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+             data.partyType in ['CUSTOMER', 'SUPPLIER'] &&
+             (!('phone' in data) || (data.phone is string && data.phone.size() <= 30)) &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 100)) &&
+             (!('address' in data) || (data.address is string && data.address.size() <= 200)) &&
+             data.balanceDue is number && data.balanceDue >= 0 &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 300));
+    }
+
+    function isValidExpense(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 50 &&
+             data.amount is number && data.amount > 0 &&
+             (!('storeId' in data) || isValidId(data.storeId)) &&
+             (!('storeName' in data) || (data.storeName is string && data.storeName.size() >= 1 && data.storeName.size() <= 80)) &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 300));
+    }
+
+    // --- Collection Rules ---
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll(['userId', 'businessName', 'currencySymbol', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'businessName', 'currencySymbol', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming(), userId) &&
+                       hasValidTimestamps(incoming(), true);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming(), userId) &&
+                       hasValidTimestamps(incoming(), false) &&
+                       incoming().userId == existing().userId &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['businessName', 'currencySymbol', 'updatedAt']);
+
+      allow delete: if false;
+
+      // Stores / Warehouses
+      match /stores/{storeId} {
+        allow get: if isOwner(userId) && isValidId(storeId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(storeId) &&
+                         incoming().keys().hasAll(['userId', 'name', 'primaryStore', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'name', 'location', 'primaryStore', 'createdAt', 'updatedAt']) &&
+                         isValidStore(incoming(), userId) &&
+                         hasValidTimestamps(incoming(), true);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(storeId) &&
+                         isValidStore(incoming(), userId) &&
+                         hasValidTimestamps(incoming(), false) &&
+                         incoming().userId == existing().userId &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'location', 'primaryStore', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(storeId);
+      }
+
+      // Inventory Products
+      match /products/{productId} {
+        allow get: if isOwner(userId) && isValidId(productId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(productId) &&
+                         incoming().keys().hasAll(['userId', 'name', 'category', 'storeId', 'storeName', 'unit', 'quantity', 'minStockAlert', 'costPrice', 'sellPrice', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'name', 'sku', 'category', 'storeId', 'storeName', 'unit', 'quantity', 'minStockAlert', 'costPrice', 'sellPrice', 'notes', 'createdAt', 'updatedAt']) &&
+                         isValidProduct(incoming(), userId) &&
+                         hasValidTimestamps(incoming(), true) &&
+                         existsAfter(/databases/$(database)/documents/users/$(userId)/stores/$(incoming().storeId));
+
+        allow update: if isOwner(userId) &&
+                         isValidId(productId) &&
+                         isValidProduct(incoming(), userId) &&
+                         hasValidTimestamps(incoming(), false) &&
+                         incoming().userId == existing().userId &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'name', 'sku', 'category', 'storeId', 'storeName', 'unit',
+                           'quantity', 'minStockAlert', 'costPrice', 'sellPrice', 'notes', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(productId);
+      }
+
+      // Stock Movements (Sales, Purchases, Adjustments, Transfers)
+      match /transactions/{transactionId} {
+        allow get: if isOwner(userId) && isValidId(transactionId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(transactionId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'type', 'productId', 'productName', 'storeId', 'storeName',
+                           'quantity', 'unitPrice', 'discount', 'totalAmount', 'paidAmount', 'costPriceAtSale',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'type', 'productId', 'productName', 'storeId', 'storeName',
+                           'targetStoreId', 'targetStoreName', 'partyId', 'partyName',
+                           'quantity', 'unitPrice', 'discount', 'totalAmount', 'paidAmount', 'costPriceAtSale',
+                           'notes', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidStockTransaction(incoming(), userId) &&
+                         hasValidTimestamps(incoming(), true) &&
+                         existsAfter(/databases/$(database)/documents/users/$(userId)/products/$(incoming().productId)) &&
+                         existsAfter(/databases/$(database)/documents/users/$(userId)/stores/$(incoming().storeId));
+
+        allow update: if isOwner(userId) &&
+                         isValidId(transactionId) &&
+                         isValidStockTransaction(incoming(), userId) &&
+                         hasValidTimestamps(incoming(), false) &&
+                         incoming().userId == existing().userId &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['paidAmount', 'notes', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(transactionId);
+      }
+
+      // Customers & Suppliers
+      match /parties/{partyId} {
+        allow get: if isOwner(userId) && isValidId(partyId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(partyId) &&
+                         incoming().keys().hasAll(['userId', 'name', 'partyType', 'balanceDue', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'name', 'partyType', 'phone', 'email', 'address', 'balanceDue', 'notes', 'createdAt', 'updatedAt']) &&
+                         isValidParty(incoming(), userId) &&
+                         hasValidTimestamps(incoming(), true);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(partyId) &&
+                         isValidParty(incoming(), userId) &&
+                         hasValidTimestamps(incoming(), false) &&
+                         incoming().userId == existing().userId &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'partyType', 'phone', 'email', 'address', 'balanceDue', 'notes', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(partyId);
+      }
+
+      // Operating Expenses
+      match /expenses/{expenseId} {
+        allow get: if isOwner(userId) && isValidId(expenseId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(expenseId) &&
+                         incoming().keys().hasAll(['userId', 'title', 'category', 'amount', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'title', 'category', 'amount', 'storeId', 'storeName', 'notes', 'createdAt', 'updatedAt']) &&
+                         isValidExpense(incoming(), userId) &&
+                         hasValidTimestamps(incoming(), true);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(expenseId) &&
+                         isValidExpense(incoming(), userId) &&
+                         hasValidTimestamps(incoming(), false) &&
+                         incoming().userId == existing().userId &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'amount', 'storeId', 'storeName', 'notes', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(expenseId);
+      }
+    }
+  }
+}

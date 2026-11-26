@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_name">StockVault</string>
+    <string name="tagline">Smart Online Stock &amp; Inventory Control</string>
+    <string name="sign_in_google">Sign in with Google</string>
+    <string name="sign_out">Sign Out</string>
+    <string name="nav_dashboard">Dashboard</string>
+    <string name="nav_inventory">Inventory</string>
+    <string name="nav_movements">Movements</string>
+    <string name="nav_business">Ledgers</string>
+    <string name="error_generic">Something went wrong. Please try again.</string>
+</resources>

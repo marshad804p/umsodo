@@ -1,0 +1,177 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Business profile and currency preferences for an authenticated store owner.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "businessName": { "type": "string", "description": "Name of the business or shop." },
+        "currencySymbol": { "type": "string", "description": "Display currency symbol (e.g., $, Rs, EUR)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on last update." }
+      },
+      "required": ["userId", "businessName", "currencySymbol", "createdAt", "updatedAt"]
+    },
+    "Store": {
+      "title": "Store",
+      "description": "Warehouse or retail store location belonging to the user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner UID." },
+        "name": { "type": "string", "description": "Store or warehouse name." },
+        "location": { "type": "string", "description": "Optional street or city address." },
+        "primaryStore": { "type": "boolean", "description": "Whether this is the default store." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["userId", "name", "primaryStore", "createdAt", "updatedAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Inventory item tracked in a specific store with pricing, SKU, and low-stock threshold.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner UID." },
+        "name": { "type": "string", "description": "Product name." },
+        "sku": { "type": "string", "description": "Optional SKU or barcode string." },
+        "category": { "type": "string", "description": "Product category or folder." },
+        "storeId": { "type": "string", "description": "Associated store document ID." },
+        "storeName": { "type": "string", "description": "Denormalized store name." },
+        "unit": { "type": "string", "description": "Measurement unit (pcs, kg, box, L)." },
+        "quantity": { "type": "number", "description": "Current stock quantity in hand." },
+        "minStockAlert": { "type": "number", "description": "Threshold at or below which low-stock alert triggers." },
+        "costPrice": { "type": "number", "description": "Unit purchase cost." },
+        "sellPrice": { "type": "number", "description": "Unit selling price." },
+        "notes": { "type": "string", "description": "Optional product notes." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": [
+        "userId",
+        "name",
+        "category",
+        "storeId",
+        "storeName",
+        "unit",
+        "quantity",
+        "minStockAlert",
+        "costPrice",
+        "sellPrice",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StockTransaction": {
+      "title": "StockTransaction",
+      "description": "Sale, purchase, stock adjustment, or inter-store transfer record.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner UID." },
+        "type": {
+          "type": "string",
+          "enum": ["SALE", "PURCHASE", "ADJUSTMENT_IN", "ADJUSTMENT_OUT", "TRANSFER"],
+          "description": "Stock movement type."
+        },
+        "productId": { "type": "string", "description": "Product document ID." },
+        "productName": { "type": "string", "description": "Denormalized product name." },
+        "storeId": { "type": "string", "description": "Source or primary store ID." },
+        "storeName": { "type": "string", "description": "Denormalized store name." },
+        "targetStoreId": { "type": "string", "description": "Optional destination store ID for transfers." },
+        "targetStoreName": { "type": "string", "description": "Optional destination store name for transfers." },
+        "partyId": { "type": "string", "description": "Optional customer or supplier ID." },
+        "partyName": { "type": "string", "description": "Optional customer or supplier name." },
+        "quantity": { "type": "number", "description": "Units moved (> 0)." },
+        "unitPrice": { "type": "number", "description": "Unit price at transaction time." },
+        "discount": { "type": "number", "description": "Total discount amount." },
+        "totalAmount": { "type": "number", "description": "Net transaction total." },
+        "paidAmount": { "type": "number", "description": "Amount paid immediately." },
+        "costPriceAtSale": { "type": "number", "description": "Product cost price at time of movement." },
+        "notes": { "type": "string", "description": "Optional memo or invoice reference." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": [
+        "userId",
+        "type",
+        "productId",
+        "productName",
+        "storeId",
+        "storeName",
+        "quantity",
+        "unitPrice",
+        "discount",
+        "totalAmount",
+        "paidAmount",
+        "costPriceAtSale",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Party": {
+      "title": "Party",
+      "description": "Customer or supplier ledger account with receivable/payable balance.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner UID." },
+        "name": { "type": "string", "description": "Customer or supplier name." },
+        "partyType": {
+          "type": "string",
+          "enum": ["CUSTOMER", "SUPPLIER"],
+          "description": "Whether party is a customer or supplier."
+        },
+        "phone": { "type": "string", "description": "Optional contact phone." },
+        "email": { "type": "string", "description": "Optional contact email." },
+        "address": { "type": "string", "description": "Optional address." },
+        "balanceDue": { "type": "number", "description": "Outstanding credit/debt balance." },
+        "notes": { "type": "string", "description": "Optional notes." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["userId", "name", "partyType", "balanceDue", "createdAt", "updatedAt"]
+    },
+    "Expense": {
+      "title": "Expense",
+      "description": "Operating business expense such as rent, utilities, salaries, or logistics.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner UID." },
+        "title": { "type": "string", "description": "Expense title." },
+        "category": { "type": "string", "description": "Expense category." },
+        "amount": { "type": "number", "description": "Expense amount (> 0)." },
+        "storeId": { "type": "string", "description": "Optional store ID." },
+        "storeName": { "type": "string", "description": "Optional store name." },
+        "notes": { "type": "string", "description": "Optional notes." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["userId", "title", "category", "amount", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner business profile and currency settings."
+    },
+    "/users/{userId}/stores/{storeId}": {
+      "schema": { "$ref": "#/entities/Store" },
+      "description": "User's warehouses and store locations."
+    },
+    "/users/{userId}/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "User's inventory catalog items."
+    },
+    "/users/{userId}/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/StockTransaction" },
+      "description": "User's stock movements (sales, purchases, adjustments, transfers)."
+    },
+    "/users/{userId}/parties/{partyId}": {
+      "schema": { "$ref": "#/entities/Party" },
+      "description": "User's customers and suppliers with outstanding debt/credit balances."
+    },
+    "/users/{userId}/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/Expense" },
+      "description": "User's business operating expenses."
+    }
+  }
+}
